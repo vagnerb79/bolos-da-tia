@@ -126,6 +126,24 @@
     max-width: 92vw; text-align: center;
   }
   .neworder-flash { animation: flash 1s ease-in-out 3; }
+  .track-card { border-color: #e8b98a; }
+  .track-status { font-size: 26px; font-weight: 800; margin: 8px 0 2px; }
+  .track-msg { color: #7a5a44; font-size: 17px; }
+  .timeline { display: flex; margin: 18px 0 6px; }
+  .timeline .step { flex: 1; text-align: center; position: relative; font-size: 13px; color: #b39a80; font-weight: 700; padding: 0 2px; }
+  .timeline .step::before { content: ""; position: absolute; top: 13px; left: -50%; width: 100%; height: 4px; background: #f0ddc4; z-index: 0; }
+  .timeline .step:first-child::before { display: none; }
+  .timeline .step.done::before { background: #3da35d; }
+  .timeline .dot2 { position: relative; z-index: 1; width: 30px; height: 30px; margin: 0 auto 6px; border-radius: 50%;
+    background: #fdf6ec; border: 3px solid #e3c9a8; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #fff; }
+  .timeline .step.done { color: #256b3c; }
+  .timeline .step.done .dot2 { background: #3da35d; border-color: #3da35d; }
+  .timeline .step.current { color: #6e3222; }
+  .timeline .step.current .dot2 { background: #b3541e; border-color: #b3541e; box-shadow: 0 0 0 5px #fbe3c8; }
+  .timeline .when { display: block; font-size: 12px; font-weight: 400; color: #97755c; margin-top: 2px; }
+  .track-remove { background: none; border: none; color: #97755c; font-size: 15px; text-decoration: underline; cursor: pointer; padding: 8px 0 0; }
+  .notify-btn { display: block; text-align: center; background: #25a35a; color: #fff; font-weight: 800;
+    font-size: 18px; padding: 14px; border-radius: 16px; text-decoration: none; margin-top: 12px; }
   @keyframes flash { 0%,100% { border-color: #f0ddc4; } 50% { border-color: #d64545; background: #fff0ee; } }
 </style>
 </head>
@@ -145,6 +163,10 @@
 <main>
   <!-- ============ CLIENTE ============ -->
   <section id="viewClient">
+    <div id="trackingWrap" class="hidden">
+      <h2>📦 Acompanhar minha encomenda</h2>
+      <div id="trackingList"></div>
+    </div>
     <h2>Escolha seus bolos</h2>
     <div id="menuList"></div>
 
@@ -280,10 +302,19 @@
     ["nova", "Nova"], ["confirmada", "Confirmada"], ["preparo", "Em preparo"],
     ["pronta", "Pronta"], ["entregue", "Entregue"], ["cancelada", "Cancelada"]
   ];
+  var TRACK_STEPS = ["nova", "confirmada", "preparo", "pronta", "entregue"];
+  var STATUS_MSG = {
+    nova: "Encomenda recebida! Aguardando a confirmação. 🧾",
+    confirmada: "Sua encomenda foi confirmada! ✔️",
+    preparo: "Seu bolo está sendo feito com carinho. 👩‍🍳",
+    pronta: "Está pronta! Pode vir buscar / já sai pra entrega. 🎂",
+    entregue: "Encomenda entregue. Bom apetite! 😋",
+    cancelada: "Esta encomenda foi cancelada. Qualquer dúvida, chame no WhatsApp."
+  };
 
   var els = {};
   ["liveBar","liveText","shopName","tabClient","tabAdmin","newBadge",
-   "viewClient","viewPin","viewAdmin","menuList","cartLines","cartTotal",
+   "viewClient","viewPin","viewAdmin","menuList","cartLines","cartTotal","trackingWrap","trackingList",
    "custName","custPhone","custDate","custTime","custNotes","sendOrderBtn","whatsBtn","orderSent",
    "pinInput","pinBtn","statToday","statNew","statMoney","ordersList","exportBtn",
    "menuAdminList","addCakeBtn","cakeForm","cakeFormTitle","fName","fDesc","fPrice","fSize",
@@ -393,6 +424,13 @@
       });
     });
     var status = STATUSES.some(function (s) { return s[0] === o.status; }) ? o.status : "nova";
+    var history = [];
+    if (Array.isArray(o.history)) o.history.slice(0, 20).forEach(function (h) {
+      if (h && STATUSES.some(function (s) { return s[0] === h.status; })) {
+        history.push({ status: h.status, at: +h.at || 0 });
+      }
+    });
+    if (!history.length) history = [{ status: status, at: +o.statusUpdatedAt || +o.createdAt || 0 }];
     return {
       id: String(o.id).slice(0, 40),
       createdAt: +o.createdAt || 0,
@@ -404,7 +442,8 @@
       items: items,
       total: Math.max(0, +o.total || 0),
       status: status,
-      statusUpdatedAt: +o.statusUpdatedAt || +o.createdAt || 0
+      statusUpdatedAt: +o.statusUpdatedAt || +o.createdAt || 0,
+      history: history
     };
   }
   function normalizeState(raw) {
@@ -449,9 +488,18 @@
     var orderById = {};
     state.orders.forEach(function (o) { orderById[o.id] = o; });
     remote.orders.forEach(function (o) {
-      if (!orderById[o.id] || o.statusUpdatedAt > orderById[o.id].statusUpdatedAt) {
-        orderById[o.id] = o; changed = true;
-      }
+      var local = orderById[o.id];
+      if (!local) { orderById[o.id] = o; changed = true; return; }
+      var winner = o.statusUpdatedAt > local.statusUpdatedAt ? o : local;
+      var seen = {}, mergedHistory = [];
+      (local.history || []).concat(o.history || []).forEach(function (h) {
+        var k = h.status + "@" + h.at;
+        if (!seen[k]) { seen[k] = 1; mergedHistory.push(h); }
+      });
+      mergedHistory.sort(function (a, b) { return a.at - b.at; });
+      if (winner !== local || mergedHistory.length !== (local.history || []).length) changed = true;
+      winner.history = mergedHistory.slice(-20);
+      orderById[o.id] = winner;
     });
     state.orders = Object.keys(orderById).map(function (k) { return orderById[k]; })
       .sort(function (a, b) { return b.createdAt - a.createdAt; }).slice(0, 200);
@@ -591,6 +639,25 @@
     knownOrderIds = {};
     state.orders.forEach(function (o) { knownOrderIds[o.id] = 1; });
     render();
+    var changedWhileAway = state.orders.filter(function (o) {
+      return myOrderIds.indexOf(o.id) !== -1 && seenStatus[o.id] &&
+        seenStatus[o.id] !== o.status;
+    });
+    if (changedWhileAway.length) onMyStatusChanges(changedWhileAway);
+  }
+  function onMyStatusChanges(changedOrders) {
+    changedOrders.forEach(function (o) { seenStatus[o.id] = o.status; });
+    saveMyOrders();
+    render();
+    beep();
+    if (navigator.vibrate) navigator.vibrate([90, 50, 90]);
+    var o = changedOrders[0];
+    toast("🎂 Sua encomenda agora está: " + statusLabel(o.status) + "!");
+    var el = document.getElementById("track-" + o.id);
+    if (el) {
+      el.classList.add("neworder-flash");
+      if (view === "client") el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
   }
   function onNewOrders(arrived) {
     if (!arrived.length) return;
@@ -626,9 +693,13 @@
       try { remote = normalizeState(JSON.parse(plain)); } catch (e) { return; }
       conn.synced = true;
       clearTimeout(conn.timer);
-      var before = {};
-      state.orders.forEach(function (o) { before[o.id] = 1; });
+      var before = {}, beforeStatus = {};
+      state.orders.forEach(function (o) { before[o.id] = 1; beforeStatus[o.id] = o.status; });
       var changed = mergeState(remote);
+      var statusChanges = initialSyncDone ? state.orders.filter(function (o) {
+        return myOrderIds.indexOf(o.id) !== -1 && beforeStatus[o.id] &&
+          beforeStatus[o.id] !== o.status;
+      }) : [];
       var arrived = knownOrderIds
         ? state.orders.filter(function (o) { return !before[o.id] && o.status === "nova"; })
         : [];
@@ -640,6 +711,7 @@
       }
       finishInitialSync();
       if (arrived.length) onNewOrders(arrived);
+      if (statusChanges.length) onMyStatusChanges(statusChanges);
     }).catch(function () {
       if (conn.synced && Date.now() - lastRestoreAt > 5000) {
         lastRestoreAt = Date.now();
@@ -735,6 +807,12 @@
 
   /* ---------- Som de encomenda nova ---------- */
   var audioCtx = null;
+  document.addEventListener("pointerdown", function unlockAudio() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch (e) {}
+  });
   function beep() {
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -755,6 +833,21 @@
   var cart = {}; /* cakeId -> qty */
   try { cart = JSON.parse(store("bolos-da-tia-carrinho") || "{}") || {}; } catch (e) { cart = {}; }
   function saveCart() { store("bolos-da-tia-carrinho", JSON.stringify(cart)); }
+  /* Encomendas feitas neste aparelho: guarda os ids pra acompanhar o
+     status ao reabrir o link e avisar quando mudar. */
+  var myOrderIds = [];
+  try { myOrderIds = JSON.parse(store("bolos-da-tia-minhas-encomendas") || "[]") || []; } catch (e) { myOrderIds = []; }
+  var seenStatus = {};
+  try { seenStatus = JSON.parse(store("bolos-da-tia-status-vistos") || "{}") || {}; } catch (e) { seenStatus = {}; }
+  function saveMyOrders() {
+    store("bolos-da-tia-minhas-encomendas", JSON.stringify(myOrderIds.slice(0, 10)));
+    store("bolos-da-tia-status-vistos", JSON.stringify(seenStatus));
+  }
+  function rememberMyOrder(id, status) {
+    myOrderIds = [id].concat(myOrderIds.filter(function (x) { return x !== id; })).slice(0, 10);
+    seenStatus[id] = status;
+    saveMyOrders();
+  }
   function visibleMenu() {
     return state.menu.filter(function (c) { return !c.deleted; })
       .sort(function (a, b) { return a.name.localeCompare(b.name, "pt-BR"); });
@@ -825,7 +918,59 @@
     }
   }
 
+  function fmtWhen(ts) {
+    if (!ts) return "";
+    var d = new Date(ts);
+    var hh = ("0" + d.getHours()).slice(-2), mm = ("0" + d.getMinutes()).slice(-2);
+    var sameDay = d.toDateString() === new Date().toDateString();
+    return sameDay ? hh + ":" + mm
+      : ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2) + " " + hh + ":" + mm;
+  }
+  function renderTracking() {
+    var mine = myOrderIds.map(function (id) {
+      return state.orders.filter(function (o) { return o.id === id; })[0];
+    }).filter(Boolean);
+    els.trackingWrap.classList.toggle("hidden", !myOrderIds.length);
+    if (!myOrderIds.length) { els.trackingList.innerHTML = ""; return; }
+    if (!mine.length) {
+      els.trackingList.innerHTML = '<div class="card">Buscando sua encomenda… 🔎</div>';
+      return;
+    }
+    els.trackingList.innerHTML = mine.map(function (o) {
+      var historyAt = {};
+      (o.history || []).forEach(function (h) { if (!historyAt[h.status]) historyAt[h.status] = h.at; });
+      var currentIdx = TRACK_STEPS.indexOf(o.status);
+      var timeline = o.status === "cancelada" ? "" :
+        '<div class="timeline">' + TRACK_STEPS.map(function (st, i) {
+          var cls = i < currentIdx ? "done" : (i === currentIdx ? "current" : "");
+          var mark = i < currentIdx ? "✓" : (i === currentIdx ? "●" : "");
+          return '<div class="step ' + cls + '"><div class="dot2">' + mark + "</div>" +
+            statusLabel(st) +
+            (historyAt[st] ? '<span class="when">' + fmtWhen(historyAt[st]) + "</span>" : "") +
+            "</div>";
+        }).join("") + "</div>";
+      var items = o.items.map(function (it) { return it.qty + " × " + esc(it.name); }).join(" · ");
+      return '<div class="card track-card" id="track-' + o.id + '">' +
+        '<span class="status st-' + o.status + '">' + statusLabel(o.status) + "</span>" +
+        '<div class="track-status">' + esc(STATUS_MSG[o.status] || "") + "</div>" +
+        '<div class="track-msg">📅 ' + fmtDate(o.date) + " às " + esc(o.time) +
+        " · " + items + " · <b>" + money(o.total) + "</b></div>" +
+        timeline +
+        '<button class="track-remove" data-forget="' + o.id + '">tirar da minha lista</button>' +
+        "</div>";
+    }).join("");
+    els.trackingList.querySelectorAll("[data-forget]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-forget");
+        myOrderIds = myOrderIds.filter(function (x) { return x !== id; });
+        delete seenStatus[id];
+        saveMyOrders();
+        renderClient();
+      });
+    });
+  }
   function renderClient() {
+    renderTracking();
     var menu = visibleMenu();
     els.menuList.innerHTML = menu.length ? menu.map(function (c) {
       var qty = cart[c.id] || 0;
@@ -918,8 +1063,10 @@
       id: "ped-" + randomCode(10), createdAt: now,
       customer: o.customer, phone: o.phone, date: o.date, time: o.time,
       notes: o.notes, items: o.items, total: o.total,
-      status: "nova", statusUpdatedAt: now
+      status: "nova", statusUpdatedAt: now,
+      history: [{ status: "nova", at: now }]
     };
+    rememberMyOrder(order.id, "nova");
     commit(function (s) { s.orders.unshift(order); });
     if (knownOrderIds) knownOrderIds[order.id] = 1;
     cart = {}; saveCart();
@@ -928,6 +1075,8 @@
     els.orderSent.classList.remove("hidden");
     toast("Encomenda enviada! 🎂");
     renderClient();
+    var trackEl = document.getElementById("track-" + order.id);
+    if (trackEl) trackEl.scrollIntoView({ behavior: "smooth", block: "center" });
   });
 
   /* ---------- Admin ---------- */
@@ -955,6 +1104,16 @@
       }).join("");
       var phoneDigits = o.phone.replace(/\D/g, "");
       var waNum = phoneDigits.length <= 11 ? "55" + phoneDigits : phoneDigits;
+      var notifyMsg = "Olá, " + (o.customer || "") + "! Aqui é da " + state.settings.shopName +
+        ". Sua encomenda para " + fmtDate(o.date) + " às " + o.time +
+        " agora está: " + statusLabel(o.status) + " 🎂" +
+        (o.status === "pronta" ? " Pode vir buscar!" : "") +
+        (o.status === "confirmada" ? " Obrigada pela encomenda!" : "");
+      var notifyBtn = phoneDigits.length >= 10
+        ? '<a class="notify-btn" id="notify-' + o.id + '" href="https://wa.me/' + waNum +
+          "?text=" + encodeURIComponent(notifyMsg) + '" target="_blank" rel="noopener">' +
+          "💬 Avisar cliente no WhatsApp</a>"
+        : "";
       return '<div class="card" id="order-' + o.id + '">' +
         '<div class="order-head"><div class="who">' + esc(o.customer || "Cliente") + "</div>" +
         '<span class="status st-' + o.status + '">' + statusLabel(o.status) + "</span></div>" +
@@ -964,7 +1123,7 @@
         itemsHtml +
         '<div class="summary-total"><span>Total</span><span>' + money(o.total) + "</span></div>" +
         (o.notes ? '<div class="order-meta">📝 ' + esc(o.notes) + "</div>" : "") +
-        '<div class="status-btns">' + btns + "</div></div>";
+        '<div class="status-btns">' + btns + "</div>" + notifyBtn + "</div>";
     }).join("") : '<div class="card">Nenhuma encomenda ainda. Quando um cliente encomendar pelo link, ela aparece aqui na hora, com aviso sonoro. 🔔</div>';
 
     els.ordersList.querySelectorAll("[data-status]").forEach(function (b) {
@@ -973,10 +1132,17 @@
         var st = b.getAttribute("data-status");
         commit(function (s) {
           s.orders.forEach(function (o) {
-            if (o.id === oid) { o.status = st; o.statusUpdatedAt = Date.now(); }
+            if (o.id === oid && o.status !== st) {
+              var now = Date.now();
+              o.status = st; o.statusUpdatedAt = now;
+              o.history = (o.history || []).concat([{ status: st, at: now }]).slice(-20);
+            }
           });
         });
-        toast("Encomenda marcada como " + statusLabel(st).toLowerCase() + " ✔️");
+        toast("Encomenda marcada como " + statusLabel(st).toLowerCase() +
+          " ✔️ O cliente vê no app; pra avisar no WhatsApp, toque no botão verde.");
+        var notifyEl = document.getElementById("notify-" + oid);
+        if (notifyEl) notifyEl.classList.add("neworder-flash");
       });
     });
 

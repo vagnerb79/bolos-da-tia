@@ -2,7 +2,7 @@
    Cacheia só o app shell da própria origem. O app ao vivo
    (MQTT/WebSockets e bibliotecas via CDN) passa direto, sem cache,
    para não quebrar a sincronização das encomendas em tempo real. */
-var CACHE = "bolos-da-tia-v1";
+var CACHE = "bolos-da-tia-v2";
 var SHELL = [
   "./",
   "./index.html",
