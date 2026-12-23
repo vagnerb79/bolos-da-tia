@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bolos da Tia — encomendas</title>
+<meta name="description" content="Bolos caseiros sob encomenda: veja os sabores e preços e faça sua encomenda pelo celular.">
+<meta name="theme-color" content="#7a3b2e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #fdf6ec; color: #4a2c20; font-size: 18px; line-height: 1.45;
+    padding-bottom: 110px;
+  }
+  header {
+    background: linear-gradient(160deg, #8a4632, #6e3222);
+    color: #fff7ea; text-align: center; padding: 26px 16px 20px;
+  }
+  header .cake { font-size: 52px; line-height: 1; }
+  header h1 { margin: 6px 0 2px; font-size: 34px; letter-spacing: .3px; }
+  header p { margin: 0; opacity: .92; font-size: 17px; }
+  .livebar {
+    background: #fff; border-bottom: 2px solid #f0ddc4; text-align: center;
+    padding: 8px 12px; font-size: 15px; color: #7a5a44;
+  }
+  .livebar .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%;
+    background: #c9b8a3; vertical-align: -1px; margin-right: 6px; }
+  .livebar.on .dot { background: #3da35d; }
+  nav.tabs { display: flex; gap: 10px; max-width: 640px; margin: 16px auto 0; padding: 0 14px; }
+  nav.tabs button {
+    flex: 1; font-size: 19px; font-weight: 700; padding: 15px 8px; border-radius: 16px;
+    border: 2px solid #e3c9a8; background: #fff; color: #7a3b2e; cursor: pointer;
+  }
+  nav.tabs button.active { background: #7a3b2e; color: #fff7ea; border-color: #7a3b2e; }
+  nav.tabs .badge {
+    display: inline-block; min-width: 26px; padding: 1px 7px; border-radius: 999px;
+    background: #d64545; color: #fff; font-size: 15px; margin-left: 6px; vertical-align: 2px;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 6px 14px 20px; }
+  h2 { font-size: 24px; margin: 22px 0 10px; color: #6e3222; }
+  .card {
+    background: #fff; border: 2px solid #f0ddc4; border-radius: 20px;
+    padding: 16px; margin: 12px 0; box-shadow: 0 2px 8px rgba(122,59,46,.07);
+  }
+  .cake-item { display: flex; gap: 14px; align-items: flex-start; }
+  .cake-item .pic {
+    flex: 0 0 72px; width: 72px; height: 72px; border-radius: 18px; background: #fbeed9;
+    display: flex; align-items: center; justify-content: center; font-size: 40px; overflow: hidden;
+  }
+  .cake-item .pic img { width: 100%; height: 100%; object-fit: cover; }
+  .cake-item .info { flex: 1; min-width: 0; }
+  .cake-item .name { font-size: 21px; font-weight: 800; }
+  .cake-item .desc { color: #7a5a44; font-size: 16px; margin-top: 2px; }
+  .cake-item .size { color: #97755c; font-size: 15px; margin-top: 2px; }
+  .cake-item .price { font-size: 22px; font-weight: 800; color: #b3541e; margin-top: 6px; }
+  .qty { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .qty button {
+    width: 52px; height: 52px; border-radius: 50%; border: 2px solid #e3c9a8;
+    background: #fdf6ec; font-size: 28px; font-weight: 800; color: #7a3b2e; cursor: pointer;
+  }
+  .qty .n { font-size: 22px; font-weight: 800; min-width: 30px; text-align: center; }
+  .unavailable { opacity: .55; }
+  .tag { display: inline-block; background: #f3e2cd; color: #7a3b2e; border-radius: 999px;
+    padding: 2px 12px; font-size: 14px; font-weight: 700; margin-top: 6px; }
+  label { display: block; font-weight: 700; margin: 16px 0 6px; font-size: 18px; }
+  input, textarea, select {
+    width: 100%; font-size: 19px; padding: 14px; border: 2px solid #e3c9a8;
+    border-radius: 14px; background: #fffdf8; color: #4a2c20; font-family: inherit;
+  }
+  .row2 { display: flex; gap: 12px; } .row2 > div { flex: 1; }
+  .bigbtn {
+    display: block; width: 100%; font-size: 21px; font-weight: 800; padding: 18px;
+    border: none; border-radius: 18px; cursor: pointer; margin: 14px 0 0; text-align: center;
+    text-decoration: none;
+  }
+  .btn-main { background: #b3541e; color: #fff; }
+  .btn-whats { background: #25a35a; color: #fff; }
+  .btn-soft { background: #f3e2cd; color: #7a3b2e; }
+  .btn-danger { background: #fbe3e0; color: #a02c22; }
+  .bigbtn:disabled { opacity: .45; }
+  .summary-line { display: flex; justify-content: space-between; padding: 6px 0; font-size: 18px; }
+  .summary-total { display: flex; justify-content: space-between; padding: 12px 0 2px;
+    border-top: 2px dashed #e3c9a8; font-size: 24px; font-weight: 800; }
+  .notice { background: #fff3d6; border: 2px solid #eccf8f; border-radius: 16px;
+    padding: 14px 16px; margin: 14px 0; font-size: 16px; }
+  .oknotice { background: #e6f5ea; border-color: #a9d8b6; }
+  .hidden { display: none !important; }
+  .order-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .order-head .who { font-size: 21px; font-weight: 800; }
+  .status { display: inline-block; border-radius: 999px; padding: 4px 14px; font-weight: 800; font-size: 15px; white-space: nowrap; }
+  .st-nova { background: #d64545; color: #fff; }
+  .st-confirmada { background: #f6c453; color: #5c4300; }
+  .st-preparo { background: #f2994a; color: #fff; }
+  .st-pronta { background: #3da35d; color: #fff; }
+  .st-entregue { background: #cfe8d6; color: #256b3c; }
+  .st-cancelada { background: #e5e0da; color: #8a7a6a; }
+  .order-meta { color: #7a5a44; font-size: 16px; margin-top: 4px; }
+  .status-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .status-btns button {
+    font-size: 16px; font-weight: 700; padding: 11px 14px; border-radius: 999px;
+    border: 2px solid #e3c9a8; background: #fdf6ec; color: #7a3b2e; cursor: pointer;
+  }
+  .status-btns button.current { background: #7a3b2e; color: #fff7ea; border-color: #7a3b2e; }
+  .stats { display: flex; gap: 12px; }
+  .stat { flex: 1; background: #fff; border: 2px solid #f0ddc4; border-radius: 20px;
+    padding: 16px 10px; text-align: center; }
+  .stat .num { font-size: 32px; font-weight: 800; color: #b3541e; }
+  .stat .lbl { font-size: 15px; color: #7a5a44; }
+  .menu-admin .actions { display: flex; gap: 8px; margin-top: 12px; }
+  .menu-admin .actions button { flex: 1; font-size: 17px; font-weight: 700; padding: 13px;
+    border-radius: 14px; border: 2px solid #e3c9a8; background: #fdf6ec; color: #7a3b2e; cursor: pointer; }
+  .checkrow { display: flex; align-items: center; gap: 12px; margin: 16px 0 4px; font-size: 18px; font-weight: 700; }
+  .checkrow input { width: 30px; height: 30px; }
+  footer { text-align: center; color: #97755c; font-size: 14px; padding: 24px 20px 10px; max-width: 640px; margin: 0 auto; }
+  .toast {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: 26px; z-index: 50;
+    background: #4a2c20; color: #fff7ea; font-size: 18px; font-weight: 700;
+    padding: 16px 24px; border-radius: 999px; box-shadow: 0 6px 24px rgba(0,0,0,.3);
+    max-width: 92vw; text-align: center;
+  }
+  .neworder-flash { animation: flash 1s ease-in-out 3; }
+  @keyframes flash { 0%,100% { border-color: #f0ddc4; } 50% { border-color: #d64545; background: #fff0ee; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="cake">🎂</div>
+  <h1 id="shopName">Bolos da Tia</h1>
+  <p>Bolos caseiros feitos com carinho, sob encomenda</p>
+</header>
+<div class="livebar" id="liveBar"><span class="dot"></span><span id="liveText">Conectando…</span></div>
+
+<nav class="tabs">
+  <button id="tabClient" class="active">🍰 Encomendar</button>
+  <button id="tabAdmin">👩‍🍳 Administrar<span class="badge hidden" id="newBadge">0</span></button>
+</nav>
+
+<main>
+  <!-- ============ CLIENTE ============ -->
+  <section id="viewClient">
+    <h2>Escolha seus bolos</h2>
+    <div id="menuList"></div>
+
+    <h2>Sua encomenda</h2>
+    <div class="card">
+      <div id="cartLines"><p style="margin:4px 0;color:#7a5a44">Nenhum bolo escolhido ainda. Toque no <b>+</b> nos sabores acima.</p></div>
+      <div class="summary-total"><span>Total</span><span id="cartTotal">R$ 0,00</span></div>
+
+      <label for="custName">Seu nome</label>
+      <input id="custName" type="text" autocomplete="name" placeholder="Ex.: Maria Silva">
+      <label for="custPhone">Seu WhatsApp (com DDD)</label>
+      <input id="custPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="Ex.: 11 99999-8888">
+      <div class="row2">
+        <div>
+          <label for="custDate">Dia da retirada/entrega</label>
+          <input id="custDate" type="date">
+        </div>
+        <div>
+          <label for="custTime">Horário</label>
+          <input id="custTime" type="time">
+        </div>
+      </div>
+      <label for="custNotes">Observações (opcional)</label>
+      <textarea id="custNotes" rows="2" placeholder="Ex.: sem cobertura, escrever 'Parabéns Ana'…"></textarea>
+
+      <button class="bigbtn btn-main" id="sendOrderBtn">Enviar encomenda 🎂</button>
+      <a class="bigbtn btn-whats" id="whatsBtn" href="#" target="_blank" rel="noopener">Enviar pelo WhatsApp 💬</a>
+      <div class="notice hidden" id="orderSent"></div>
+      <p style="font-size:15px;color:#97755c;margin:14px 0 0">A encomenda cai direto no painel dela. Se preferir, envie pelo WhatsApp com a mensagem já pronta.</p>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN: PIN ============ -->
+  <section id="viewPin" class="hidden">
+    <h2>Área de quem faz os bolos</h2>
+    <div class="card">
+      <label for="pinInput">Digite o PIN</label>
+      <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="••••">
+      <button class="bigbtn btn-main" id="pinBtn">Entrar</button>
+      <p style="font-size:15px;color:#97755c">PIN inicial: <b>1234</b> — troque nos ajustes assim que entrar.</p>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN ============ -->
+  <section id="viewAdmin" class="hidden">
+    <h2>Resumo de hoje</h2>
+    <div class="stats">
+      <div class="stat"><div class="num" id="statToday">0</div><div class="lbl">encomendas pra hoje</div></div>
+      <div class="stat"><div class="num" id="statNew">0</div><div class="lbl">novas esperando</div></div>
+      <div class="stat"><div class="num" id="statMoney">R$ 0</div><div class="lbl">a receber (ativas)</div></div>
+    </div>
+
+    <h2>Encomendas recebidas</h2>
+    <div id="ordersList"></div>
+    <button class="bigbtn btn-soft" id="exportBtn">📇 Exportar clientes (.vcf)</button>
+
+    <h2>Cardápio</h2>
+    <div id="menuAdminList"></div>
+    <button class="bigbtn btn-main" id="addCakeBtn">➕ Adicionar sabor</button>
+
+    <div class="card hidden" id="cakeForm">
+      <h2 style="margin-top:0" id="cakeFormTitle">Novo sabor</h2>
+      <label for="fName">Sabor</label>
+      <input id="fName" type="text" placeholder="Ex.: Chocolate com morango">
+      <label for="fDesc">Descrição</label>
+      <input id="fDesc" type="text" placeholder="Ex.: massa fofinha com cobertura cremosa">
+      <div class="row2">
+        <div>
+          <label for="fPrice">Preço (R$)</label>
+          <input id="fPrice" type="text" inputmode="decimal" placeholder="45,00">
+        </div>
+        <div>
+          <label for="fSize">Tamanho</label>
+          <input id="fSize" type="text" placeholder="Ex.: forma 24 cm · ±1 kg">
+        </div>
+      </div>
+      <div class="row2">
+        <div>
+          <label for="fEmoji">Desenho (emoji)</label>
+          <input id="fEmoji" type="text" placeholder="🍰" maxlength="4">
+        </div>
+        <div>
+          <label for="fPhoto">Foto (link, opcional)</label>
+          <input id="fPhoto" type="url" placeholder="https://…">
+        </div>
+      </div>
+      <div class="checkrow"><input type="checkbox" id="fAvailable" checked><span>Disponível para encomenda</span></div>
+      <button class="bigbtn btn-main" id="saveCakeBtn">Salvar sabor</button>
+      <button class="bigbtn btn-soft" id="cancelCakeBtn">Cancelar</button>
+    </div>
+
+    <h2>Ajustes</h2>
+    <div class="card">
+      <label for="setShop">Nome da confeitaria</label>
+      <input id="setShop" type="text">
+      <label for="setWhats">WhatsApp que recebe os pedidos (com DDD)</label>
+      <input id="setWhats" type="tel" inputmode="tel" placeholder="Ex.: 11 99999-8888">
+      <div class="notice hidden" id="whatsExampleWarn">⚠️ O WhatsApp ainda é o <b>número de exemplo</b>. Coloque o número de verdade aqui, senão o botão de WhatsApp do cliente vai para o número errado.</div>
+      <label for="setPin">Trocar o PIN (deixe vazio pra manter)</label>
+      <input id="setPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Novo PIN">
+      <button class="bigbtn btn-main" id="saveSettingsBtn">Salvar ajustes</button>
+      <button class="bigbtn btn-soft" id="lockBtn">🔒 Sair da administração</button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Quem tem este link vê o cardápio e pode encomendar. Compartilhe com os clientes! 🍰<br>
+  Dá pra instalar na tela inicial do celular pelo menu do navegador (“Adicionar à tela inicial”).
+</footer>
+<div class="toast hidden" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- Sincronização em tempo real ----------
+     Mesmo modelo do Jogo dos carros coloridos e do Jogo da Velha:
+     sala única fixa sem código — quem abre o link simples entra no
+     mesmo estado. Cardápio, encomendas e ajustes vão cifrados
+     (AES-GCM) como mensagem retida em dois brokers MQTT públicos em
+     paralelo (HiveMQ + EMQX, WebSockets), com presença por heartbeat.
+     A mesclagem é por item (cardápio e encomendas unidos pelo id,
+     vence a versão mais nova de cada um), pra uma encomenda nova não
+     se perder se duas pessoas mexerem ao mesmo tempo. */
+  var BROKERS = ["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt"];
+  var ROOM_CODE = "bolos-da-tia-7f3k9m2x8q"; /* sala comum: todos com o link juntos */
+  var HEARTBEAT_MS = 10000;
+  var PRESENCE_TTL_MS = 40000;
+  var EXAMPLE_WHATS = "5511999998888";
+  var DEFAULT_PIN_HASH = "de0a59d14390058f548f50efd3874d58fb7a108841820d78cf50ec4fc9ae53bb"; /* 1234 */
+  var STATUSES = [
+    ["nova", "Nova"], ["confirmada", "Confirmada"], ["preparo", "Em preparo"],
+    ["pronta", "Pronta"], ["entregue", "Entregue"], ["cancelada", "Cancelada"]
+  ];
+
+  var els = {};
+  ["liveBar","liveText","shopName","tabClient","tabAdmin","newBadge",
+   "viewClient","viewPin","viewAdmin","menuList","cartLines","cartTotal",
+   "custName","custPhone","custDate","custTime","custNotes","sendOrderBtn","whatsBtn","orderSent",
+   "pinInput","pinBtn","statToday","statNew","statMoney","ordersList","exportBtn",
+   "menuAdminList","addCakeBtn","cakeForm","cakeFormTitle","fName","fDesc","fPrice","fSize",
+   "fEmoji","fPhoto","fAvailable","saveCakeBtn","cancelCakeBtn",
+   "setShop","setWhats","whatsExampleWarn","setPin","saveSettingsBtn","lockBtn","toast"
+  ].forEach(function (id) { els[id] = document.getElementById(id); });
+
+  function randomCode(len) {
+    var chars = "abcdefghjkmnpqrstuvwxyz23456789";
+    var buf = new Uint32Array(len);
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) crypto.getRandomValues(buf);
+    else for (var i = 0; i < len; i++) buf[i] = Math.floor(Math.random() * 4294967296);
+    var out = "";
+    for (var j = 0; j < len; j++) out += chars[buf[j] % chars.length];
+    return out;
+  }
+  function store(key, value) {
+    try {
+      if (value === undefined) return localStorage.getItem(key);
+      localStorage.setItem(key, value);
+    } catch (e) { return null; }
+  }
+  var clientId = store("bolos-da-tia-client-id");
+  if (!clientId) { clientId = randomCode(12); store("bolos-da-tia-client-id", clientId); }
+
+  function money(v) {
+    return "R$ " + Number(v || 0).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  }
+  function fmtDate(iso) {
+    if (!iso) return "";
+    var p = iso.split("-");
+    return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : iso;
+  }
+  var toastTimer = null;
+  function toast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { els.toast.classList.add("hidden"); }, 3400);
+  }
+
+  /* ---------- Estado compartilhado ---------- */
+  function exampleMenu(now) {
+    return [
+      { id: "ex-chocolate", name: "Chocolate", desc: "Massa de chocolate com cobertura cremosa (exemplo)", price: 45, size: "forma 24 cm · ±1 kg", emoji: "🍫", photo: "", available: true, deleted: false, updatedAt: now },
+      { id: "ex-cenoura", name: "Cenoura com chocolate", desc: "Clássico fofinho com calda de chocolate (exemplo)", price: 40, size: "forma 24 cm · ±1 kg", emoji: "🥕", photo: "", available: true, deleted: false, updatedAt: now },
+      { id: "ex-fuba", name: "Fubá com goiabada", desc: "Bolo de fubá com pedaços de goiabada (exemplo)", price: 35, size: "forma 22 cm · ±800 g", emoji: "🌽", photo: "", available: true, deleted: false, updatedAt: now },
+      { id: "ex-limao", name: "Limão", desc: "Massa leve com cobertura de limão (exemplo)", price: 38, size: "forma 22 cm · ±800 g", emoji: "🍋", photo: "", available: true, deleted: false, updatedAt: now },
+      { id: "ex-redvelvet", name: "Red velvet", desc: "Veludo vermelho com cream cheese (exemplo)", price: 60, size: "forma 20 cm · ±1,2 kg", emoji: "❤️", photo: "", available: true, deleted: false, updatedAt: now }
+    ];
+  }
+  function defaultState() {
+    return {
+      v: 1, rev: 0, updatedAt: 0, updatedBy: "",
+      settings: { shopName: "Bolos da Tia", whatsapp: EXAMPLE_WHATS, pinHash: DEFAULT_PIN_HASH, updatedAt: 0 },
+      menu: exampleMenu(1),
+      orders: []
+    };
+  }
+  var state = defaultState();
+  var connections = [];
+  var presenceSources = {};
+  var everConnected = false;
+  var initialSyncDone = false;
+  var publishTimer = null;
+  var publishPending = false;
+  var mqttCdnIdx = 0;
+  var roomKey = null;
+  var roomTopicId = "";
+  var lastRestoreAt = 0;
+  var knownOrderIds = null; /* null até a primeira sincronização */
+
+  function cleanCake(c) {
+    if (!c || typeof c !== "object" || !c.id) return null;
+    return {
+      id: String(c.id).slice(0, 40),
+      name: String(c.name || "").slice(0, 80),
+      desc: String(c.desc || "").slice(0, 200),
+      price: Math.max(0, Math.min(100000, +c.price || 0)),
+      size: String(c.size || "").slice(0, 60),
+      emoji: String(c.emoji || "🍰").slice(0, 8),
+      photo: /^https?:\/\//.test(String(c.photo || "")) ? String(c.photo).slice(0, 500) : "",
+      available: c.available !== false,
+      deleted: !!c.deleted,
+      updatedAt: +c.updatedAt || 0
+    };
+  }
+  function cleanOrder(o) {
+    if (!o || typeof o !== "object" || !o.id) return null;
+    var items = [];
+    if (Array.isArray(o.items)) o.items.slice(0, 30).forEach(function (it) {
+      if (!it) return;
+      items.push({
+        id: String(it.id || "").slice(0, 40),
+        name: String(it.name || "").slice(0, 80),
+        price: Math.max(0, +it.price || 0),
+        qty: Math.max(1, Math.min(99, parseInt(it.qty, 10) || 1))
+      });
+    });
+    var status = STATUSES.some(function (s) { return s[0] === o.status; }) ? o.status : "nova";
+    return {
+      id: String(o.id).slice(0, 40),
+      createdAt: +o.createdAt || 0,
+      customer: String(o.customer || "").slice(0, 80),
+      phone: String(o.phone || "").slice(0, 30),
+      date: String(o.date || "").slice(0, 10),
+      time: String(o.time || "").slice(0, 5),
+      notes: String(o.notes || "").slice(0, 400),
+      items: items,
+      total: Math.max(0, +o.total || 0),
+      status: status,
+      statusUpdatedAt: +o.statusUpdatedAt || +o.createdAt || 0
+    };
+  }
+  function normalizeState(raw) {
+    var s = defaultState();
+    if (!raw || typeof raw !== "object") return s;
+    s.rev = Math.max(0, parseInt(raw.rev, 10) || 0);
+    s.updatedAt = +raw.updatedAt || 0;
+    s.updatedBy = String(raw.updatedBy || "").slice(0, 40);
+    if (raw.settings && typeof raw.settings === "object") {
+      s.settings = {
+        shopName: String(raw.settings.shopName || "Bolos da Tia").slice(0, 60),
+        whatsapp: String(raw.settings.whatsapp || "").replace(/\D/g, "").slice(0, 15),
+        pinHash: String(raw.settings.pinHash || DEFAULT_PIN_HASH).slice(0, 80),
+        updatedAt: +raw.settings.updatedAt || 0
+      };
+    }
+    if (Array.isArray(raw.menu)) {
+      s.menu = raw.menu.map(cleanCake).filter(Boolean).slice(0, 100);
+    }
+    if (Array.isArray(raw.orders)) {
+      s.orders = raw.orders.map(cleanOrder).filter(Boolean)
+        .sort(function (a, b) { return b.createdAt - a.createdAt; }).slice(0, 200);
+    }
+    return s;
+  }
+  /* Mescla remoto no local sem perder nada: união por id, vence o
+     updatedAt maior de cada item; ajustes idem. Retorna true se algo
+     mudou localmente (aí republica pra curar o outro lado). */
+  function mergeState(remote) {
+    var changed = false;
+    if (remote.settings.updatedAt > state.settings.updatedAt) {
+      state.settings = remote.settings; changed = true;
+    }
+    var menuById = {};
+    state.menu.forEach(function (c) { menuById[c.id] = c; });
+    remote.menu.forEach(function (c) {
+      if (!menuById[c.id] || c.updatedAt > menuById[c.id].updatedAt) {
+        menuById[c.id] = c; changed = true;
+      }
+    });
+    state.menu = Object.keys(menuById).map(function (k) { return menuById[k]; });
+    var orderById = {};
+    state.orders.forEach(function (o) { orderById[o.id] = o; });
+    remote.orders.forEach(function (o) {
+      if (!orderById[o.id] || o.statusUpdatedAt > orderById[o.id].statusUpdatedAt) {
+        orderById[o.id] = o; changed = true;
+      }
+    });
+    state.orders = Object.keys(orderById).map(function (k) { return orderById[k]; })
+      .sort(function (a, b) { return b.createdAt - a.createdAt; }).slice(0, 200);
+    if (remote.rev > state.rev) state.rev = remote.rev;
+    return changed;
+  }
+  function commit(mutator) {
+    mutator(state);
+    state.rev += 1;
+    state.updatedAt = Date.now();
+    state.updatedBy = clientId;
+    render();
+    publishSoon();
+  }
+
+  /* ---------- Presença ---------- */
+  function prunePresence() {
+    var now = Date.now();
+    Object.keys(presenceSources).forEach(function (id) {
+      var sources = presenceSources[id];
+      Object.keys(sources).forEach(function (idx) {
+        if (now - sources[idx] > PRESENCE_TTL_MS) delete sources[idx];
+      });
+      if (!Object.keys(sources).length) delete presenceSources[id];
+    });
+  }
+  function presenceCount() {
+    prunePresence();
+    var ids = {};
+    Object.keys(presenceSources).forEach(function (id) { ids[id] = 1; });
+    ids[clientId] = 1;
+    return Object.keys(ids).length;
+  }
+
+  /* ---------- Criptografia (igual aos outros apps) ---------- */
+  function bytesToB64url(bytes) {
+    var bin = "";
+    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function b64urlToBytes(str) {
+    var b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+  function deriveRoomCrypto(code) {
+    var enc = new TextEncoder();
+    return crypto.subtle.digest("SHA-256", enc.encode("topico:" + code))
+      .then(function (hash) {
+        var topicId = Array.prototype.map.call(new Uint8Array(hash), function (b) {
+          return ("0" + b.toString(16)).slice(-2);
+        }).join("").slice(0, 32);
+        return crypto.subtle.importKey("raw", enc.encode(code), "HKDF", false, ["deriveKey"])
+          .then(function (baseKey) {
+            return crypto.subtle.deriveKey(
+              { name: "HKDF", hash: "SHA-256",
+                salt: enc.encode("bolos-da-tia"), info: enc.encode("sala-v1") },
+              baseKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+          })
+          .then(function (key) { return { key: key, topicId: topicId }; });
+      });
+  }
+  function encryptPayload(key, text) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key,
+        new TextEncoder().encode(text))
+      .then(function (cipher) {
+        return JSON.stringify({ e: 1, iv: bytesToB64url(iv),
+          d: bytesToB64url(new Uint8Array(cipher)) });
+      });
+  }
+  function decryptPayload(key, text) {
+    var envelope = JSON.parse(text);
+    if (!envelope || envelope.e !== 1) throw new Error("formato");
+    return crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: b64urlToBytes(envelope.iv) }, key,
+        b64urlToBytes(envelope.d))
+      .then(function (plain) { return new TextDecoder().decode(plain); });
+  }
+  function pinHash(pin) {
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode("bolos-da-tia:" + pin))
+      .then(function (hash) {
+        return Array.prototype.map.call(new Uint8Array(hash), function (b) {
+          return ("0" + b.toString(16)).slice(-2);
+        }).join("");
+      });
+  }
+  function topicBase() { return "bolos-da-tia/v1/" + roomTopicId; }
+  function stateTopic() { return topicBase() + "/estado"; }
+  function presenceTopicFor(id) { return topicBase() + "/presenca/" + id; }
+
+  /* ---------- MQTT ---------- */
+  function publishState() {
+    if (!roomKey) { publishPending = true; return; }
+    var targets = connections.filter(function (c) { return c.client && c.connected && c.synced; });
+    if (!targets.length) { publishPending = true; return; }
+    var topic = stateTopic();
+    encryptPayload(roomKey, JSON.stringify(state)).then(function (payload) {
+      var sent = 0, acked = 0;
+      targets.forEach(function (conn) {
+        if (conn.client && conn.connected) {
+          sent++;
+          try {
+            conn.client.publish(topic, payload, { qos: 1, retain: true }, function (err) {
+              if (!err) { acked++; publishPending = false; }
+              else if (acked === 0) publishPending = true;
+            });
+          } catch (e) { /* heartbeat tenta de novo */ }
+        }
+      });
+      if (!sent) publishPending = true;
+    }).catch(function () { publishPending = true; });
+  }
+  function publishSoon() {
+    publishPending = true;
+    clearTimeout(publishTimer);
+    publishTimer = setTimeout(publishState, 120);
+  }
+  function publishPresence() {
+    var payload = String(Date.now());
+    connections.forEach(function (conn) {
+      if (conn.client && conn.connected) {
+        try { conn.client.publish(presenceTopicFor(clientId), payload, { qos: 1, retain: true }); } catch (e) {}
+      }
+    });
+    if (!presenceSources[clientId]) presenceSources[clientId] = {};
+    connections.forEach(function (conn) {
+      if (conn.connected) presenceSources[clientId][conn.idx] = Date.now();
+    });
+  }
+  function finishInitialSync() {
+    if (initialSyncDone) return;
+    initialSyncDone = true;
+    knownOrderIds = {};
+    state.orders.forEach(function (o) { knownOrderIds[o.id] = 1; });
+    render();
+  }
+  function onNewOrders(arrived) {
+    if (!arrived.length) return;
+    if (adminUnlocked) {
+      beep();
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+      toast("🔔 Encomenda nova de " + (arrived[0].customer || "cliente") + "!");
+    }
+    render();
+    arrived.forEach(function (o) {
+      var el = document.getElementById("order-" + o.id);
+      if (el) el.classList.add("neworder-flash");
+    });
+  }
+  function onMqttMessage(conn, topic, payload) {
+    var text = payload.toString();
+    if (topic.indexOf("/presenca/") !== -1) {
+      var id = topic.split("/").pop();
+      if (!presenceSources[id]) presenceSources[id] = {};
+      if (text) {
+        var stamp = parseInt(text, 10);
+        presenceSources[id][conn.idx] =
+          stamp > 1000000000000 ? Math.min(stamp, Date.now()) : Date.now();
+      } else {
+        delete presenceSources[id][conn.idx];
+      }
+      renderLive();
+      return;
+    }
+    if (topic !== stateTopic() || !text || !roomKey) return;
+    decryptPayload(roomKey, text).then(function (plain) {
+      var remote;
+      try { remote = normalizeState(JSON.parse(plain)); } catch (e) { return; }
+      conn.synced = true;
+      clearTimeout(conn.timer);
+      var before = {};
+      state.orders.forEach(function (o) { before[o.id] = 1; });
+      var changed = mergeState(remote);
+      var arrived = knownOrderIds
+        ? state.orders.filter(function (o) { return !before[o.id] && o.status === "nova"; })
+        : [];
+      if (changed) {
+        render();
+        /* Se a mesclagem juntou algo que o broker ainda não tinha
+           (ex.: encomenda feita neste aparelho), republica pra curar. */
+        if (initialSyncDone) publishSoon();
+      }
+      finishInitialSync();
+      if (arrived.length) onNewOrders(arrived);
+    }).catch(function () {
+      if (conn.synced && Date.now() - lastRestoreAt > 5000) {
+        lastRestoreAt = Date.now();
+        publishState();
+      }
+    });
+  }
+  function startConnection(url, idx) {
+    var conn = { idx: idx, url: url, client: null, connected: false, synced: false, timer: null };
+    if (!window.mqtt) return conn;
+    var client = window.mqtt.connect(url, {
+      clientId: "bolos-" + clientId + "-" + idx,
+      clean: true, keepalive: 30, reconnectPeriod: 2500, connectTimeout: 9000,
+      will: { topic: presenceTopicFor(clientId), payload: "", qos: 1, retain: true }
+    });
+    conn.client = client;
+    client.on("connect", function () {
+      conn.connected = true;
+      conn.synced = false;
+      everConnected = true;
+      var subscribe = function () {
+        client.subscribe([stateTopic(), topicBase() + "/presenca/+"], { qos: 1 }, function (err) {
+          if (err) {
+            if (conn.connected) setTimeout(subscribe, 2000);
+            renderLive();
+            return;
+          }
+          publishPresence();
+          clearTimeout(conn.timer);
+          conn.timer = setTimeout(function () {
+            if (!conn.synced) {
+              conn.synced = true;
+              finishInitialSync();
+              publishState();
+              renderLive();
+            }
+          }, 3000);
+          renderLive();
+        });
+      };
+      subscribe();
+    });
+    client.on("message", function (topic, payload) { onMqttMessage(conn, topic, payload); });
+    client.on("close", function () {
+      conn.connected = false; conn.synced = false;
+      clearTimeout(conn.timer); renderLive();
+    });
+    client.on("offline", function () { conn.connected = false; renderLive(); });
+    client.on("error", function () { /* a reconexão automática cuida */ });
+    return conn;
+  }
+  var MQTT_CDNS = [
+    "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js",
+    "https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"
+  ];
+  function connectAll() {
+    if (!window.mqtt && mqttCdnIdx < MQTT_CDNS.length) {
+      var script = document.createElement("script");
+      script.src = MQTT_CDNS[mqttCdnIdx++];
+      script.onload = function () { connectAll(); };
+      script.onerror = function () { connectAll(); };
+      document.head.appendChild(script);
+      renderLive();
+      return;
+    }
+    if (!window.mqtt) { finishInitialSync(); renderLive(); return; }
+    connections = BROKERS.map(function (url, idx) { return startConnection(url, idx); });
+    renderLive();
+  }
+  setInterval(function () {
+    publishPresence();
+    if (initialSyncDone) publishState();
+    renderLive();
+  }, HEARTBEAT_MS);
+  function wakeSync() {
+    connections.forEach(function (conn) {
+      if (conn.client && !conn.connected) { try { conn.client.reconnect(); } catch (e) {} }
+    });
+    publishPresence();
+    if (initialSyncDone) publishState();
+    renderLive();
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) wakeSync(); });
+  window.addEventListener("focus", wakeSync);
+  window.addEventListener("online", wakeSync);
+  window.addEventListener("pagehide", function () {
+    connections.forEach(function (conn) {
+      if (conn.client && conn.connected) {
+        try { conn.client.publish(presenceTopicFor(clientId), "", { qos: 1, retain: true }); } catch (e) {}
+      }
+    });
+  });
+
+  /* ---------- Som de encomenda nova ---------- */
+  var audioCtx = null;
+  function beep() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1174].forEach(function (freq, i) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.18, audioCtx.currentTime + i * 0.22);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.22 + 0.35);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + i * 0.22);
+        osc.stop(audioCtx.currentTime + i * 0.22 + 0.4);
+      });
+    } catch (e) {}
+  }
+
+  /* ---------- Carrinho do cliente ---------- */
+  var cart = {}; /* cakeId -> qty */
+  try { cart = JSON.parse(store("bolos-da-tia-carrinho") || "{}") || {}; } catch (e) { cart = {}; }
+  function saveCart() { store("bolos-da-tia-carrinho", JSON.stringify(cart)); }
+  function visibleMenu() {
+    return state.menu.filter(function (c) { return !c.deleted; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, "pt-BR"); });
+  }
+  function cartItems() {
+    return visibleMenu().filter(function (c) { return cart[c.id] > 0; })
+      .map(function (c) { return { cake: c, qty: cart[c.id] }; });
+  }
+  function cartTotal() {
+    return cartItems().reduce(function (sum, it) { return sum + it.cake.price * it.qty; }, 0);
+  }
+  function setQty(id, qty) {
+    if (qty <= 0) delete cart[id]; else cart[id] = Math.min(99, qty);
+    saveCart();
+    renderClient();
+  }
+
+  /* ---------- Telas ---------- */
+  var view = "client"; /* client | pin | admin */
+  var adminUnlocked = store("bolos-da-tia-admin") === "1";
+  var editingCakeId = null;
+
+  function showView(v) {
+    view = v;
+    els.viewClient.classList.toggle("hidden", v !== "client");
+    els.viewPin.classList.toggle("hidden", v !== "pin");
+    els.viewAdmin.classList.toggle("hidden", v !== "admin");
+    els.tabClient.classList.toggle("active", v === "client");
+    els.tabAdmin.classList.toggle("active", v !== "client");
+    window.scrollTo(0, 0);
+    render();
+  }
+  els.tabClient.addEventListener("click", function () { showView("client"); });
+  els.tabAdmin.addEventListener("click", function () {
+    showView(adminUnlocked ? "admin" : "pin");
+  });
+  els.pinBtn.addEventListener("click", function () {
+    pinHash(els.pinInput.value.trim()).then(function (h) {
+      if (h === state.settings.pinHash) {
+        adminUnlocked = true;
+        store("bolos-da-tia-admin", "1");
+        els.pinInput.value = "";
+        showView("admin");
+        toast("Bem-vinda! 👩‍🍳");
+      } else {
+        toast("PIN errado. Tente de novo.");
+        els.pinInput.value = "";
+      }
+    });
+  });
+  els.pinInput.addEventListener("keydown", function (e) { if (e.key === "Enter") els.pinBtn.click(); });
+  els.lockBtn.addEventListener("click", function () {
+    adminUnlocked = false;
+    store("bolos-da-tia-admin", "0");
+    showView("client");
+  });
+
+  function renderLive() {
+    var anyConnected = connections.some(function (c) { return c.connected; });
+    els.liveBar.classList.toggle("on", anyConnected);
+    if (anyConnected) {
+      var n = presenceCount();
+      els.liveText.textContent = "Ao vivo · " + n + (n === 1 ? " aparelho conectado" : " aparelhos conectados");
+    } else if (everConnected) {
+      els.liveText.textContent = "Sem conexão — tentando de novo…";
+    } else {
+      els.liveText.textContent = "Conectando…";
+    }
+  }
+
+  function renderClient() {
+    var menu = visibleMenu();
+    els.menuList.innerHTML = menu.length ? menu.map(function (c) {
+      var qty = cart[c.id] || 0;
+      var pic = c.photo
+        ? '<img src="' + esc(c.photo) + '" alt="">'
+        : esc(c.emoji || "🍰");
+      return '<div class="card cake-item' + (c.available ? "" : " unavailable") + '">' +
+        '<div class="pic">' + pic + "</div>" +
+        '<div class="info">' +
+          '<div class="name">' + esc(c.name) + "</div>" +
+          (c.desc ? '<div class="desc">' + esc(c.desc) + "</div>" : "") +
+          (c.size ? '<div class="size">' + esc(c.size) + "</div>" : "") +
+          '<div class="price">' + money(c.price) + "</div>" +
+          (c.available
+            ? '<div class="qty"><button data-dec="' + c.id + '" aria-label="tirar um">−</button>' +
+              '<span class="n">' + qty + '</span>' +
+              '<button data-inc="' + c.id + '" aria-label="adicionar um">+</button></div>'
+            : '<span class="tag">Indisponível no momento</span>') +
+        "</div></div>";
+    }).join("") : '<div class="card">O cardápio está vazio por enquanto. Volte logo! 🍰</div>';
+
+    els.menuList.querySelectorAll("[data-inc]").forEach(function (b) {
+      b.addEventListener("click", function () { setQty(b.getAttribute("data-inc"), (cart[b.getAttribute("data-inc")] || 0) + 1); });
+    });
+    els.menuList.querySelectorAll("[data-dec]").forEach(function (b) {
+      b.addEventListener("click", function () { setQty(b.getAttribute("data-dec"), (cart[b.getAttribute("data-dec")] || 0) - 1); });
+    });
+
+    var items = cartItems();
+    els.cartLines.innerHTML = items.length ? items.map(function (it) {
+      return '<div class="summary-line"><span>' + it.qty + " × " + esc(it.cake.name) +
+        "</span><span>" + money(it.cake.price * it.qty) + "</span></div>";
+    }).join("") : '<p style="margin:4px 0;color:#7a5a44">Nenhum bolo escolhido ainda. Toque no <b>+</b> nos sabores acima.</p>';
+    els.cartTotal.textContent = money(cartTotal());
+    updateWhatsLink();
+  }
+
+  function orderFromForm() {
+    var items = cartItems();
+    return {
+      customer: els.custName.value.trim(),
+      phone: els.custPhone.value.trim(),
+      date: els.custDate.value,
+      time: els.custTime.value,
+      notes: els.custNotes.value.trim(),
+      items: items.map(function (it) {
+        return { id: it.cake.id, name: it.cake.name, price: it.cake.price, qty: it.qty };
+      }),
+      total: cartTotal()
+    };
+  }
+  function validateOrder(o) {
+    if (!o.items.length) return "Escolha pelo menos um bolo tocando no + 🍰";
+    if (!o.customer) return "Escreva seu nome, por favor.";
+    if (o.phone.replace(/\D/g, "").length < 10) return "Escreva seu WhatsApp com DDD, por favor.";
+    if (!o.date) return "Escolha o dia da retirada/entrega.";
+    if (!o.time) return "Escolha o horário.";
+    return "";
+  }
+  function orderMessage(o) {
+    var lines = ["Olá, " + state.settings.shopName + "! Quero encomendar:", ""];
+    o.items.forEach(function (it) {
+      lines.push("• " + it.qty + " × " + it.name + " — " + money(it.price * it.qty));
+    });
+    lines.push("", "Total: " + money(o.total));
+    lines.push("Nome: " + o.customer);
+    lines.push("Retirada/entrega: " + fmtDate(o.date) + " às " + o.time);
+    if (o.notes) lines.push("Observações: " + o.notes);
+    return lines.join("\n");
+  }
+  function updateWhatsLink() {
+    var o = orderFromForm();
+    var num = state.settings.whatsapp || EXAMPLE_WHATS;
+    els.whatsBtn.href = "https://wa.me/" + num + "?text=" + encodeURIComponent(orderMessage(o));
+  }
+  ["custName", "custPhone", "custDate", "custTime", "custNotes"].forEach(function (id) {
+    els[id].addEventListener("input", updateWhatsLink);
+    els[id].addEventListener("change", updateWhatsLink);
+  });
+  els.whatsBtn.addEventListener("click", function (e) {
+    var err = validateOrder(orderFromForm());
+    if (err) { e.preventDefault(); toast(err); }
+  });
+  els.sendOrderBtn.addEventListener("click", function () {
+    var o = orderFromForm();
+    var err = validateOrder(o);
+    if (err) { toast(err); return; }
+    var now = Date.now();
+    var order = {
+      id: "ped-" + randomCode(10), createdAt: now,
+      customer: o.customer, phone: o.phone, date: o.date, time: o.time,
+      notes: o.notes, items: o.items, total: o.total,
+      status: "nova", statusUpdatedAt: now
+    };
+    commit(function (s) { s.orders.unshift(order); });
+    if (knownOrderIds) knownOrderIds[order.id] = 1;
+    cart = {}; saveCart();
+    els.orderSent.innerHTML = "✅ <b>Encomenda enviada!</b> Ela já caiu no painel da " +
+      esc(state.settings.shopName) + ". Qualquer dúvida, chame no WhatsApp pelo botão verde.";
+    els.orderSent.classList.remove("hidden");
+    toast("Encomenda enviada! 🎂");
+    renderClient();
+  });
+
+  /* ---------- Admin ---------- */
+  function statusLabel(st) {
+    var found = STATUSES.filter(function (s) { return s[0] === st; })[0];
+    return found ? found[1] : st;
+  }
+  function renderAdmin() {
+    var today = todayStr();
+    var active = state.orders.filter(function (o) { return o.status !== "cancelada" && o.status !== "entregue"; });
+    els.statToday.textContent = state.orders.filter(function (o) {
+      return o.date === today && o.status !== "cancelada";
+    }).length;
+    els.statNew.textContent = state.orders.filter(function (o) { return o.status === "nova"; }).length;
+    els.statMoney.textContent = money(active.reduce(function (sum, o) { return sum + o.total; }, 0)).replace(",00", "");
+
+    els.ordersList.innerHTML = state.orders.length ? state.orders.map(function (o) {
+      var itemsHtml = o.items.map(function (it) {
+        return '<div class="summary-line"><span>' + it.qty + " × " + esc(it.name) +
+          "</span><span>" + money(it.price * it.qty) + "</span></div>";
+      }).join("");
+      var btns = STATUSES.map(function (s) {
+        return '<button data-status="' + s[0] + '" data-order="' + o.id + '"' +
+          (o.status === s[0] ? ' class="current"' : "") + ">" + s[1] + "</button>";
+      }).join("");
+      var phoneDigits = o.phone.replace(/\D/g, "");
+      var waNum = phoneDigits.length <= 11 ? "55" + phoneDigits : phoneDigits;
+      return '<div class="card" id="order-' + o.id + '">' +
+        '<div class="order-head"><div class="who">' + esc(o.customer || "Cliente") + "</div>" +
+        '<span class="status st-' + o.status + '">' + statusLabel(o.status) + "</span></div>" +
+        '<div class="order-meta">📅 ' + fmtDate(o.date) + " às " + esc(o.time) +
+        " · 📱 " + esc(o.phone) +
+        ' · <a href="https://wa.me/' + waNum + '" target="_blank" rel="noopener">chamar no WhatsApp</a></div>' +
+        itemsHtml +
+        '<div class="summary-total"><span>Total</span><span>' + money(o.total) + "</span></div>" +
+        (o.notes ? '<div class="order-meta">📝 ' + esc(o.notes) + "</div>" : "") +
+        '<div class="status-btns">' + btns + "</div></div>";
+    }).join("") : '<div class="card">Nenhuma encomenda ainda. Quando um cliente encomendar pelo link, ela aparece aqui na hora, com aviso sonoro. 🔔</div>';
+
+    els.ordersList.querySelectorAll("[data-status]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var oid = b.getAttribute("data-order");
+        var st = b.getAttribute("data-status");
+        commit(function (s) {
+          s.orders.forEach(function (o) {
+            if (o.id === oid) { o.status = st; o.statusUpdatedAt = Date.now(); }
+          });
+        });
+        toast("Encomenda marcada como " + statusLabel(st).toLowerCase() + " ✔️");
+      });
+    });
+
+    els.menuAdminList.innerHTML = visibleMenu().map(function (c) {
+      return '<div class="card menu-admin' + (c.available ? "" : " unavailable") + '">' +
+        '<div class="cake-item"><div class="pic">' +
+          (c.photo ? '<img src="' + esc(c.photo) + '" alt="">' : esc(c.emoji || "🍰")) + "</div>" +
+        '<div class="info"><div class="name">' + esc(c.name) + "</div>" +
+        (c.desc ? '<div class="desc">' + esc(c.desc) + "</div>" : "") +
+        (c.size ? '<div class="size">' + esc(c.size) + "</div>" : "") +
+        '<div class="price">' + money(c.price) + "</div>" +
+        (c.available ? "" : '<span class="tag">Indisponível</span>') +
+        "</div></div>" +
+        '<div class="actions"><button data-edit="' + c.id + '">✏️ Editar</button>' +
+        '<button data-del="' + c.id + '">🗑️ Excluir</button></div></div>';
+    }).join("") || '<div class="card">Cardápio vazio. Toque em “Adicionar sabor”.</div>';
+
+    els.menuAdminList.querySelectorAll("[data-edit]").forEach(function (b) {
+      b.addEventListener("click", function () { openCakeForm(b.getAttribute("data-edit")); });
+    });
+    els.menuAdminList.querySelectorAll("[data-del]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-del");
+        var cake = state.menu.filter(function (c) { return c.id === id; })[0];
+        if (!confirm("Excluir o sabor " + (cake ? cake.name : "") + " do cardápio?")) return;
+        commit(function (s) {
+          s.menu.forEach(function (c) {
+            if (c.id === id) { c.deleted = true; c.updatedAt = Date.now(); }
+          });
+        });
+        toast("Sabor excluído.");
+      });
+    });
+
+    if (document.activeElement !== els.setShop) els.setShop.value = state.settings.shopName;
+    if (document.activeElement !== els.setWhats) {
+      var w = state.settings.whatsapp || "";
+      els.setWhats.value = w.indexOf("55") === 0 ? w.slice(2) : w;
+    }
+    els.whatsExampleWarn.classList.toggle("hidden", state.settings.whatsapp !== EXAMPLE_WHATS);
+  }
+
+  function openCakeForm(id) {
+    editingCakeId = id || null;
+    var c = id ? state.menu.filter(function (x) { return x.id === id; })[0] : null;
+    els.cakeFormTitle.textContent = c ? "Editar sabor" : "Novo sabor";
+    els.fName.value = c ? c.name : "";
+    els.fDesc.value = c ? c.desc : "";
+    els.fPrice.value = c ? String(c.price).replace(".", ",") : "";
+    els.fSize.value = c ? c.size : "";
+    els.fEmoji.value = c ? c.emoji : "🍰";
+    els.fPhoto.value = c ? c.photo : "";
+    els.fAvailable.checked = c ? c.available : true;
+    els.cakeForm.classList.remove("hidden");
+    els.cakeForm.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  els.addCakeBtn.addEventListener("click", function () { openCakeForm(null); });
+  els.cancelCakeBtn.addEventListener("click", function () {
+    els.cakeForm.classList.add("hidden"); editingCakeId = null;
+  });
+  els.saveCakeBtn.addEventListener("click", function () {
+    var name = els.fName.value.trim();
+    var price = parseFloat(els.fPrice.value.replace(/\./g, "").replace(",", "."));
+    if (!name) { toast("Escreva o nome do sabor."); return; }
+    if (!(price > 0)) { toast("Escreva o preço, ex.: 45,00"); return; }
+    var now = Date.now();
+    var data = {
+      name: name, desc: els.fDesc.value.trim(), price: price,
+      size: els.fSize.value.trim(), emoji: els.fEmoji.value.trim() || "🍰",
+      photo: els.fPhoto.value.trim(), available: els.fAvailable.checked,
+      deleted: false, updatedAt: now
+    };
+    commit(function (s) {
+      if (editingCakeId) {
+        s.menu.forEach(function (c) {
+          if (c.id === editingCakeId) Object.assign(c, data);
+        });
+      } else {
+        data.id = "bolo-" + randomCode(8);
+        s.menu.push(data);
+      }
+    });
+    els.cakeForm.classList.add("hidden");
+    editingCakeId = null;
+    toast("Sabor salvo! Já aparece pros clientes. 🍰");
+  });
+
+  els.saveSettingsBtn.addEventListener("click", function () {
+    var shop = els.setShop.value.trim() || "Bolos da Tia";
+    var digits = els.setWhats.value.replace(/\D/g, "");
+    if (digits.length < 10) { toast("Escreva o WhatsApp com DDD."); return; }
+    var whats = digits.length <= 11 ? "55" + digits : digits;
+    var newPin = els.setPin.value.trim();
+    var apply = function (hash) {
+      commit(function (s) {
+        s.settings = {
+          shopName: shop, whatsapp: whats,
+          pinHash: hash || s.settings.pinHash, updatedAt: Date.now()
+        };
+      });
+      els.setPin.value = "";
+      toast("Ajustes salvos ✔️");
+    };
+    if (newPin) {
+      if (newPin.length < 4) { toast("O PIN precisa de pelo menos 4 números."); return; }
+      pinHash(newPin).then(apply);
+    } else apply(null);
+  });
+
+  els.exportBtn.addEventListener("click", function () {
+    var seen = {};
+    var cards = [];
+    state.orders.forEach(function (o) {
+      var digits = o.phone.replace(/\D/g, "");
+      if (!digits || seen[digits]) return;
+      seen[digits] = 1;
+      var num = digits.length <= 11 ? "+55" + digits : "+" + digits;
+      cards.push("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:" + (o.customer || "Cliente bolo") +
+        "\r\nTEL;TYPE=CELL:" + num + "\r\nEND:VCARD");
+    });
+    if (!cards.length) { toast("Ainda não há clientes pra exportar."); return; }
+    var blob = new Blob([cards.join("\r\n") + "\r\n"], { type: "text/vcard" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "clientes-bolos-da-tia.vcf";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast(cards.length + " cliente(s) exportado(s). Importe na agenda do celular. 📇");
+  });
+
+  function render() {
+    els.shopName.textContent = state.settings.shopName;
+    document.title = state.settings.shopName + " — encomendas";
+    var newCount = state.orders.filter(function (o) { return o.status === "nova"; }).length;
+    els.newBadge.textContent = newCount;
+    els.newBadge.classList.toggle("hidden", newCount === 0);
+    renderLive();
+    if (view === "client") renderClient();
+    if (view === "admin") renderAdmin();
+  }
+
+  /* ---------- Início ---------- */
+  els.custDate.min = todayStr();
+  els.custDate.value = todayStr();
+  var savedName = store("bolos-da-tia-nome");
+  var savedPhone = store("bolos-da-tia-fone");
+  if (savedName) els.custName.value = savedName;
+  if (savedPhone) els.custPhone.value = savedPhone;
+  els.custName.addEventListener("input", function () { store("bolos-da-tia-nome", els.custName.value); });
+  els.custPhone.addEventListener("input", function () { store("bolos-da-tia-fone", els.custPhone.value); });
+
+  render();
+  if (!(window.crypto && crypto.subtle)) {
+    els.liveText.textContent = "Este navegador não suporta a sincronização ao vivo.";
+    finishInitialSync();
+  } else {
+    deriveRoomCrypto(ROOM_CODE).then(function (derived) {
+      roomKey = derived.key;
+      roomTopicId = derived.topicId;
+      connectAll();
+    }).catch(function () {
+      els.liveText.textContent = "Não consegui iniciar a sincronização.";
+      finishInitialSync();
+    });
+  }
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+})();
+</script>
+</body>
+</html>
